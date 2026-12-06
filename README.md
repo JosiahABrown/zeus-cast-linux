@@ -10,10 +10,11 @@ calendar, notes, and your own image or video background.
 - **Backgrounds:** images, or videos and GIFs converted to the H.264 loop the cooler plays.
 - **Panel settings:** brightness, rotation, startup screen, and the firmware's built-in clock.
 - **Three ways to run it:** a Qt GUI with a live preview and tray icon, a headless systemd user service, or a scriptable CLI.
-- **No kernel driver:** the cooler is a standard USB serial device.
+- **Digital-display coolers too:** shows CPU temperature or fan speed on 4-digit models like the CHIONE Digital Display.
+- **No kernel driver:** LCD coolers are standard USB serial devices; digital displays use raw HID.
 
 > Not affiliated with or endorsed by GAMDIAS. The protocol was worked out from
-> ZEUS CAST 1.4.3.39 for interoperability; no GAMDIAS code or artwork is included.
+> ZEUS CAST 1.4.3.39 (LCD models) and 3.4.1.2 (digital displays) for interoperability; no GAMDIAS code or artwork is included.
 
 ## Supported hardware
 
@@ -22,6 +23,7 @@ calendar, notes, and your own image or video background.
 | `1b80:b547` | AURA LCD               | 480×480 | handshake verified on real hardware (app V1.0.3, firmware V1.2.7) |
 | `1b80:b53d` | CHIONE LCD             | 480×480 | same protocol, untested |
 | `1b80:b53b` | BOREAS LCD             | 272×480 | same protocol, untested |
+| `1b80:b53c` | CHIONE Digital Display | 4 digits | verified on real hardware (firmware 1.1); see [Digital displays](#digital-displays) |
 
 Check which one you have with `lsusb | grep 1b80`. Reports from other models are
 very welcome; see [Contributing](#contributing).
@@ -98,6 +100,24 @@ reboot). Only
 one program can use the cooler at a time, so stop the service before opening the
 GUI.
 
+### Digital displays
+
+Coolers with a 4-digit readout instead of an LCD (the CHIONE Digital Display,
+`1b80:b53c`) show no pictures: the PC keeps sending a reading and the cooler
+shows it. The GUI and the background service do this automatically when one is
+plugged in, using the temperature unit from *Settings*.
+
+```bash
+zeuscast digital                   # show current settings and the connected display
+zeuscast digital --mode cpu        # CPU temperature (default)
+zeuscast digital --mode fan        # fan speed in RPM
+zeuscast digital --fan cpu_fan     # in fan mode, use the fan whose label starts with this
+zeuscast digital --alert 85        # flash the digits at or above 85 °C (0 = off)
+```
+
+The same settings are in the GUI under *Settings*. Themes, backgrounds and the
+*Device* tab only apply to LCD coolers.
+
 ### Command line
 
 ```bash
@@ -128,6 +148,9 @@ zeuscast -v raw 'POST brightness 1' '{"value":50}'
 - Fans: hwmon
 
 ## How it works
+
+(This section covers the LCD coolers. The digital-display protocol is described
+at the top of [`zeuscast/digital.py`](zeuscast/digital.py).)
 
 The cooler enumerates as a USB CDC-ACM serial port (`/dev/ttyACM*`, symlinked to
 `/dev/gamdias-lcd` by the udev rule). Its display controller stores and plays a
@@ -163,6 +186,7 @@ detects this from the handshake.
 zeuscast/
   protocol.py   framing, escaping, request/response parsing
   device.py     serial driver: handshake, settings, 3-step file upload
+  digital.py    HID driver and update loop for 4-digit display coolers
   engine.py     background worker: reconnects, renders and uploads overlays, follows sleep
   render.py     overlay themes (Pillow)
   sensors.py    CPU/GPU/RAM/network/fan readings
@@ -170,7 +194,7 @@ zeuscast/
   gui.py        PySide6 settings window
   cli.py        command-line interface
 packaging/      udev rule, systemd user service, desktop entry
-tests/          unit tests with a simulated cooler
+tests/          unit tests with simulated coolers
 ```
 
 ## Troubleshooting

@@ -21,6 +21,12 @@ DEFAULTS: dict = {
     "background": {"path": None, "mode": "fill", "uploaded_md5": None},
     "start_minimized": False,
     "restore_background": True,  # re-send the saved background whenever the cooler connects
+    # Digital-display coolers (4-digit readout, e.g. CHIONE Digital Display 1b80:b53c)
+    "digital": {
+        "mode": "cpu",  # "cpu" = CPU temperature, "fan" = fan RPM
+        "fan": None,  # fan label prefix for fan mode; None = fastest fan
+        "alert_temp": None,  # flash the digits at or above this many °C; None = never
+    },
 }
 
 

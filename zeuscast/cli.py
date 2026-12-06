@@ -16,6 +16,7 @@ from pathlib import Path
 from . import __version__, media
 from .config import Config
 from .device import MODELS, ROTATIONS, DeviceError, LCDDevice, find_devices
+from .digital import DigitalDisplay, DigitalRunner, find_digital_displays
 from .engine import Engine, Listener, prepare_background, render_theme_overlay
 from .render import THEMES, composite
 from .sensors import SensorReader
@@ -61,30 +62,76 @@ class _LogListener(Listener):
             log.info("%s: done", description)
 
 
+def digital_settings(config: Config) -> dict:
+    return {**config["digital"], "fahrenheit": bool(config["fahrenheit"])}
+
+
 def cmd_daemon(args, config: Config) -> int:
-    engine = Engine(config, _LogListener(), port=args.port)
+    # Drive an LCD cooler unless only a digital display is plugged in (then the LCD
+    # engine would just keep looking for a cooler that isn't there).
+    run_lcd = bool(args.port) or bool(find_devices()) or not find_digital_displays()
+    engine = Engine(config, _LogListener(), port=args.port) if run_lcd else None
+    digital = DigitalRunner(lambda: digital_settings(config))
     stop = threading.Event()
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
-    engine.start()
+    if engine:
+        engine.start()
+    digital.start()
     mtime = config.mtime()
     while not stop.wait(2):
         if config.mtime() != mtime:
             mtime = config.mtime()
             config.load()
-            engine.refresh()
+            if engine:
+                engine.refresh()
             log.info("Settings reloaded")
-    engine.stop()
+    digital.stop()
+    if engine:
+        engine.stop()
     return 0
 
 
 def cmd_list(args, config: Config) -> int:
     devices = find_devices()
-    if not devices:
-        print("No GAMDIAS LCD coolers found.")
+    digital = find_digital_displays()
+    if not devices and not digital:
+        print("No GAMDIAS coolers found.")
         return 1
     for d in devices:
         print(f"{d.path}\t{d.model.name} ({d.model.width}x{d.model.height})\tUSB 1b80:{d.model.product_id:04x}")
+    for d in digital:
+        print(f"{d.path}\t{d.model.name} (4-digit display)\tUSB 1b80:{d.model.product_id:04x}")
+    return 0
+
+
+def cmd_digital(args, config: Config) -> int:
+    settings = config["digital"]
+    changed = False
+    if args.mode:
+        settings["mode"], changed = args.mode, True
+    if args.fan is not None:
+        settings["fan"], changed = args.fan or None, True
+    if args.alert is not None:
+        settings["alert_temp"], changed = (args.alert if args.alert > 0 else None), True
+    if changed:
+        config.save()
+        print("Saved; a running zeuscast picks it up automatically.")
+    alert = settings["alert_temp"]
+    print(f"Mode: {settings['mode']}" + (f" (fan: {settings['fan']})" if settings["mode"] == "fan" and settings["fan"] else ""))
+    print(f"Unit: {'°F' if config['fahrenheit'] else '°C'}")
+    print(f"Alert: {'off' if alert is None else f'flash at {alert:g} °C'}")
+    displays = find_digital_displays()
+    if not displays:
+        print("No digital display connected.")
+        return 0 if changed else 1
+    try:
+        with DigitalDisplay(displays[0].path, displays[0].model) as display:
+            info = display.hello()
+    except DeviceError as e:
+        print(f"{displays[0].path}: {e}")
+        return 1
+    print(f"{display.path}: {display.model.name}, firmware {info.firmware}")
     return 0
 
 
@@ -214,6 +261,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_gui)
     sub.add_parser("daemon", help="run headless with the saved settings").set_defaults(func=cmd_daemon)
     sub.add_parser("list", help="list connected coolers").set_defaults(func=cmd_list)
+    p = sub.add_parser("digital", help="settings for 4-digit display coolers (shown with no options)")
+    p.add_argument("--mode", choices=("cpu", "fan"), help="show CPU temperature or fan RPM")
+    p.add_argument("--fan", metavar="LABEL", help="fan label prefix for fan mode ('' = fastest fan)")
+    p.add_argument("--alert", type=float, metavar="CELSIUS", help="flash at or above this temperature (0 = off)")
+    p.set_defaults(func=cmd_digital)
     p = sub.add_parser("info", help="show device information")
     p.add_argument("--json", action="store_true", help="print the raw handshake reply")
     p.set_defaults(func=cmd_info)
