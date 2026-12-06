@@ -28,7 +28,7 @@ very welcome; see [Contributing](#contributing).
 
 ## Install
 
-### Fedora
+### Fedora and Arch-based distributions (Arch, CachyOS, EndeavourOS, Manjaro)
 
 ```bash
 git clone https://github.com/codentacos/zeus-cast-linux.git
@@ -39,7 +39,7 @@ bash install.sh
 Then **unplug and replug the cooler's USB cable** so the udev rule applies.
 
 `install.sh`:
-- installs the dependencies with `dnf`
+- installs the dependencies with `dnf` (Fedora) or `pacman` (Arch-based)
 - adds a udev rule (`packaging/60-zeuscast.rules`) so your user can open the port and ModemManager leaves it alone
 - installs zeuscast into a venv under `~/.local/share/zeuscast`
 - adds an app-menu entry and a systemd user service
@@ -177,13 +177,16 @@ tests/          unit tests with a simulated cooler
 
 - **Permission denied:** the udev rule isn't active. Check
   `/etc/udev/rules.d/60-zeuscast.rules` exists, then replug the cooler. As a
-  fallback, run `sudo usermod -aG dialout $USER` and log out and back in.
+  fallback, add yourself to the serial-port group and log out and back in:
+  `sudo usermod -aG dialout $USER` on Fedora, `sudo usermod -aG uucp $USER` on
+  Arch-based distributions.
 - **"in use by another program":** another zeuscast (GUI or service) has the
   port. Run `systemctl --user stop zeuscast`.
 - **No replies right after plugging in:** ModemManager may be probing the port.
   The udev rule tells it to ignore the device; replug after installing the rule.
-- **"ffmpeg has no H.264 encoder":** install `ffmpeg` from RPM Fusion, or make
-  sure `openh264` is available for `ffmpeg-free`.
+- **"ffmpeg has no H.264 encoder":** on Fedora, install `ffmpeg` from RPM
+  Fusion, or make sure `openh264` is available for `ffmpeg-free`. On Arch-based
+  distributions the stock `ffmpeg` package includes `libx264`.
 - **The built-in clock is off by some hours:** the firmware assumes UTC+8, and
   zeuscast shifts local time the same way ZEUS CAST does. Please open an issue
   with your time zone.

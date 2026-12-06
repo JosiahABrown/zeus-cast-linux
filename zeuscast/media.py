@@ -55,7 +55,9 @@ def prepare_image(path: str | Path, width: int, height: int, mode: str = "fill")
 def ffmpeg_binary() -> str:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise MediaError("ffmpeg is not installed (sudo dnf install ffmpeg-free, or ffmpeg from RPM Fusion)")
+        raise MediaError(
+            "ffmpeg is not installed (Fedora: sudo dnf install ffmpeg-free | Arch: sudo pacman -S ffmpeg)"
+        )
     return ffmpeg
 
 
@@ -64,7 +66,9 @@ def h264_encoder(ffmpeg: str) -> str:
     for encoder in ("libx264", "libopenh264"):
         if f" {encoder} " in result.stdout:
             return encoder
-    raise MediaError("ffmpeg has no H.264 encoder (install ffmpeg from RPM Fusion, or openh264)")
+    raise MediaError(
+        "ffmpeg has no H.264 encoder (Fedora: ffmpeg from RPM Fusion, or openh264 | Arch: the stock ffmpeg package)"
+    )
 
 
 def prepare_video(path: str | Path, output: str | Path, width: int, height: int, mode: str = "fill") -> None:

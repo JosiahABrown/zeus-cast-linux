@@ -44,7 +44,11 @@ def cmd_gui(args, config: Config) -> int:
     try:
         from . import gui
     except ImportError as e:
-        print(f"zeuscast: the GUI needs PySide6 ({e}). On Fedora: sudo dnf install python3-pyside6", file=sys.stderr)
+        print(
+            f"zeuscast: the GUI needs PySide6 ({e}). "
+            "Fedora: sudo dnf install python3-pyside6 | Arch: sudo pacman -S pyside6",
+            file=sys.stderr,
+        )
         return 1
     return gui.run(config, port=args.port, minimized=getattr(args, "minimized", False))
 
