@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs zeuscast-linux for the current user on Fedora.
+# Installs zeuscast-linux for the current user on Fedora or Arch-based
+# distributions (Arch, CachyOS, EndeavourOS, Manjaro, ...).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -7,10 +8,18 @@ venv="$HOME/.local/share/zeuscast/venv"
 bin="$HOME/.local/bin/zeuscast"
 
 echo "==> Installing dependencies (sudo)"
-sudo dnf install -y python3 python3-pip python3-pyserial python3-pillow python3-psutil python3-pyside6 fontconfig glib2
-if ! command -v ffmpeg >/dev/null; then
-    # ffmpeg-free is enough; RPM Fusion's ffmpeg also works (and has libx264).
-    sudo dnf install -y ffmpeg-free
+if command -v dnf >/dev/null; then
+    sudo dnf install -y python3 python3-pip python3-pyserial python3-pillow python3-psutil python3-pyside6 fontconfig glib2
+    if ! command -v ffmpeg >/dev/null; then
+        # ffmpeg-free is enough; RPM Fusion's ffmpeg also works (and has libx264).
+        sudo dnf install -y ffmpeg-free
+    fi
+elif command -v pacman >/dev/null; then
+    # Arch's ffmpeg is built with libx264.
+    sudo pacman -S --needed --noconfirm python python-pip python-pyserial python-pillow python-psutil pyside6 fontconfig glib2 ffmpeg
+else
+    echo "Unsupported package manager: install the dependencies listed in README.md, then re-run with SKIP_DEPS=1" >&2
+    [[ "${SKIP_DEPS:-}" == 1 ]] || exit 1
 fi
 
 echo "==> Installing udev rule (serial port access, keep ModemManager away)"

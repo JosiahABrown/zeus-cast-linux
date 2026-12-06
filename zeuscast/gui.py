@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 from . import __version__, media
 from .config import Config, config_dir
 from .device import ROTATIONS, DeviceInfo
+from .digital import DigitalRunner
 from .engine import Engine, Listener
 from .render import THEMES, Option, composite
 
@@ -92,6 +93,7 @@ class EngineSignals(QObject):
     overlay = Signal(object)
     finished = Signal(str, object)
     progress = Signal(int, int)
+    digital_status = Signal(bool, str)
 
 
 class SignalListener(Listener):
@@ -132,6 +134,10 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(app_icon(config["accent"]))
         self.signals = EngineSignals()
         self.engine = Engine(config, SignalListener(self.signals), port=port)
+        self.digital = DigitalRunner(
+            lambda: {**self.config["digital"], "fahrenheit": bool(self.config["fahrenheit"])},
+            on_status=self.signals.digital_status.emit,
+        )
 
         central = QWidget()
         layout = QHBoxLayout(central)
@@ -149,10 +155,12 @@ class MainWindow(QMainWindow):
         self.signals.overlay.connect(self._on_overlay)
         self.signals.finished.connect(self._on_task_finished)
         self.signals.progress.connect(self._on_progress)
+        self.signals.digital_status.connect(self._on_digital_status)
 
         self._build_tray()
         self._load_background_preview()
         self.engine.start()
+        self.digital.start()
 
     # Layout
 
@@ -170,6 +178,11 @@ class MainWindow(QMainWindow):
         column.addWidget(self.preview)
         column.addWidget(self.model_label)
         column.addWidget(self.status_label)
+        self.digital_label = QLabel()
+        self.digital_label.setWordWrap(True)
+        self.digital_label.setMaximumWidth(PREVIEW_SIZE)
+        self.digital_label.hide()  # shown once a digital display connects
+        column.addWidget(self.digital_label)
         column.addStretch()
         return column
 
@@ -334,6 +347,23 @@ class MainWindow(QMainWindow):
         interval.valueChanged.connect(lambda value: self._set_config("update_interval", value))
         form.addRow("Temperature unit", units)
         form.addRow("Overlay refresh", interval)
+
+        digital = self.config["digital"]
+        digital_mode = QComboBox()
+        digital_mode.addItem("CPU temperature", "cpu")
+        digital_mode.addItem("Fan speed", "fan")
+        digital_mode.setCurrentIndex(max(0, digital_mode.findData(digital["mode"])))
+        digital_mode.currentIndexChanged.connect(
+            lambda _: self._set_digital("mode", digital_mode.currentData())
+        )
+        alert = QDoubleSpinBox()
+        alert.setRange(0, 110)
+        alert.setSuffix(" °C")
+        alert.setSpecialValueText("Off")
+        alert.setValue(float(digital["alert_temp"] or 0))
+        alert.valueChanged.connect(lambda value: self._set_digital("alert_temp", value or None))
+        form.addRow("Digital display shows", digital_mode)
+        form.addRow("Flash digits at", alert)
 
         minimized = QCheckBox("Start minimized to the system tray")
         minimized.setChecked(bool(self.config["start_minimized"]))
@@ -591,6 +621,18 @@ class MainWindow(QMainWindow):
 
     # Helpers and lifecycle
 
+    def _set_digital(self, key: str, value) -> None:
+        # The digital runner reads the settings on every update, so saving is enough.
+        self.config["digital"][key] = value
+        self.config.save()
+
+    def _on_digital_status(self, connected: bool, message: str) -> None:
+        # Stay out of sight on systems with only an LCD cooler.
+        if connected or self.digital_label.isVisible():
+            self.digital_label.setText(message)
+            self.digital_label.setStyleSheet("color: #3a3;" if connected else "color: gray;")
+            self.digital_label.show()
+
     def _set_config(self, key: str, value, refresh: bool = True) -> None:
         self.config[key] = value
         if refresh:
@@ -629,6 +671,7 @@ class MainWindow(QMainWindow):
     def shutdown(self) -> None:
         if not self._stopped:
             self._stopped = True
+            self.digital.stop()
             self.engine.stop()
 
 

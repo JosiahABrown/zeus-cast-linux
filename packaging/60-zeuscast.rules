@@ -3,3 +3,5 @@
 # ModemManager from probing the port with AT commands.
 SUBSYSTEM=="usb", ATTRS{idVendor}=="1b80", ATTRS{idProduct}=="b547|b53d|b53b", ENV{ID_MM_DEVICE_IGNORE}="1"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1b80", ATTRS{idProduct}=="b547|b53d|b53b", ENV{ID_MM_DEVICE_IGNORE}="1", TAG+="uaccess", SYMLINK+="gamdias-lcd"
+# CHIONE Digital Display (1b80:b53c) is a raw HID device instead of a serial port.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b80", ATTRS{idProduct}=="b53c", TAG+="uaccess", SYMLINK+="gamdias-lcd-hid"
